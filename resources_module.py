@@ -30,12 +30,12 @@ class IoManager:
         return [resource for resource, is_req in requests if is_req]
 
     def allocate(self, process: Process) -> bool:
-        """Tenta alocar recursos pedidos pelo processo.
-        Ao tentar alocar sempre tenta primeiro os recursos em ordem crescente (passivel de mudanca)
+        """
+        Tenta alocar recursos pedidos pelo processo.
         Args:
-            process: Processo que tenta alocar dispositivos
+            Process: Processo que tenta alocar dispositivos
         Returns:
-            bool: Indica se conseguiu alocar ou nao
+            Bool: Indica se conseguiu alocar ou nao
         """
         if process.priority == 0:
             return True
@@ -52,6 +52,14 @@ class IoManager:
 
     def release(self, process:Process) -> list[int]:
         """
-        Libera recurso usado por processo
+        Libera recurso usado por processo.
+        Args:
+            Processo: precisa liberar dispositivos
+        Returns:
+            Lista de ints: representa PIDs que recebem recursos
         """
+        popped_resources = self._held_resources.pop(process.pid, set())
+
+        for resource in sorted(popped_resources, key=lambda item: item.value):
+            self._semaphores[resource].up()
         return []
