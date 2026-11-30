@@ -5,7 +5,6 @@ from dataclasses import dataclass
 @dataclass
 class Semaphore:
     """Semáforo de contagem para a simulação sequencial.
-
     Nada bloqueia de fato: quem não consegue uma unidade pode ter o pid
     guardado em uma fila FIFO, e cabe a quem chama tirá-lo da execução.
     """
@@ -14,7 +13,6 @@ class Semaphore:
 
     def __init__(self, entries: int) -> None:
         """Cria o semáforo com a fila de bloqueio vazia.
-
         Args:
             entries: Valor inicial do contador. Em um semáforo de recurso é
                 a quantidade de unidades; em um de sincronização é 0.
@@ -24,10 +22,8 @@ class Semaphore:
 
     def up(self) -> int | None:
         """Libera uma unidade ou a entrega a quem está esperando.
-
         Com alguém na fila, o primeiro é removido e passa a ser o dono da
         unidade, sem que o contador mude. Com a fila vazia, o contador sobe.
-
         Returns:
             O pid acordado, ou None se ninguém estava esperando. O pid 0 é
             válido, então o retorno deve ser comparado com None.
@@ -41,10 +37,8 @@ class Semaphore:
 
     def down(self, pid: int) -> bool:
         """Pega uma unidade ou coloca o processo na fila de bloqueio.
-
         Args:
             pid: Processo que pede a unidade.
-
         Returns:
             True se conseguiu a unidade. False se o pid entrou na fila.
         """
@@ -57,7 +51,6 @@ class Semaphore:
 
     def try_down(self) -> bool:
         """Pega uma unidade somente se houver alguma livre, sem enfileirar.
-
         Returns:
             True se conseguiu a unidade, False caso contrário.
         """
@@ -68,7 +61,6 @@ class Semaphore:
 
     def value(self) -> int:
         """Consulta o contador sem alterá-lo.
-
         Returns:
             Quantidade de unidades livres.
         """
@@ -76,7 +68,6 @@ class Semaphore:
 
     def first_waiting(self) -> int | None:
         """Consulta o primeiro da fila de bloqueio sem removê-lo.
-
         Returns:
             O pid do primeiro da fila, ou None se a fila estiver vazia.
         """
