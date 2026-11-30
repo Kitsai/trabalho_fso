@@ -1,14 +1,12 @@
 from enum import Enum
-
 from process_module import Process
-
+from sync import Semaphore
 
 class Resource(Enum):
     PRINTER = 0
     SCANNER = 1
     MODEM = 2
     SATA = 3
-
 
 RESOURCE_CAPACITY = {
     Resource.PRINTER: 2,
@@ -17,16 +15,43 @@ RESOURCE_CAPACITY = {
     Resource.SATA: 2,
 }
 
-
 class IoManager:
+    def __init__(self):
+        self._semaphores = {resource: Semaphore(capacity) for resource, capacity in RESOURCE_CAPACITY.items()}
+        self._held_resources : dict[int, set[Resource]] = {}
+
+    def _requested_resources(self, process: Process) -> list[Resource]:
+        requests = [
+            (Resource.PRINTER, process.printer_req),
+            (Resource.SCANNER, process.scanner_req),
+            (Resource.MODEM, process.modem_req),
+            (Resource.SATA, process.sata_req)
+        ]
+        return [resource for resource, is_req in requests if is_req]
+
     def allocate(self, process: Process) -> bool:
         """Tenta alocar recursos pedidos pelo processo.
-
-        ao tentar alocar sempre tenta primeiro os recursos em ordem crescente (passivel de mudanca)
-
+        Ao tentar alocar sempre tenta primeiro os recursos em ordem crescente (passivel de mudanca)
         Args:
             process: Processo que tenta alocar dispositivos
         Returns:
             bool: Indica se conseguiu alocar ou nao
         """
+        if process.priority == 0:
+            return True
+
+        held = self._held_resources.setdefault(process.pid, set())
+
+        for resource in self._requested_resources(process):
+            if resource not in held:
+                acquired = self._semaphores[resource].down(process.pid)
+                if not acquired:
+                    return False
+                held.add(resource)
         return True
+
+    def release(self, process:Process) -> list[int]:
+        """
+        Libera recurso usado por processo
+        """
+        return []
