@@ -8,8 +8,9 @@ class Semaphore:
     Nada bloqueia de fato: quem não consegue uma unidade pode ter o pid
     guardado em uma fila FIFO, e cabe a quem chama tirá-lo da execução.
     """
+
     _count: int
-    _block_queue:deque[int]
+    _block_queue: deque[int]
 
     def __init__(self, entries: int) -> None:
         """Cria o semáforo com a fila de bloqueio vazia.
@@ -31,7 +32,7 @@ class Semaphore:
         if self._block_queue:
             pid = self._block_queue.popleft()
             return pid
-        
+
         self._count += 1
         return None
 
@@ -74,3 +75,14 @@ class Semaphore:
         if self._block_queue:
             return self._block_queue[0]
         return None
+
+    def remove(self, pid: int) -> None:
+        """Tira um pid específico da fila de bloqueio, em qualquer posição.
+        Usado para acordar um processo que não está no começo da fila, sem
+        mexer no contador.
+        Args:
+            pid: Processo a ser removido da fila.
+        Raises:
+            ValueError: Se o pid não estiver na fila.
+        """
+        return self._block_queue.remove(pid)
