@@ -15,7 +15,8 @@ class PseudoOs:
         self.files = FilesManager()
         self.io = IoManager()
         self.memory = MemoryManager()
-
+        
+        self.page_faults: dict[int, int] = {}
         self.clock = 0
 
     def run(self) -> None:
@@ -42,6 +43,8 @@ class PseudoOs:
                     current_process = None
 
             self.clock += 1
+        
+        self._page_fault_announce(self.page_faults)
 
     def _can_dispatch(self, process: Process) -> bool:
         if process.instructions_run > 0:
@@ -66,6 +69,11 @@ class PseudoOs:
         print(f"P{process.pid} STARTED")
         process.state = ProcessState.Ready
 
+    def _page_fault_announce(self, page_faults: dict[int, int]) -> None:
+        print("Número de Faltas de Páginas por processo:")
+        for process, faults in sorted(page_faults.items()):
+            print(f"P{process} = {faults} faltas de páginas")
+
     def _run_instruction(self, process: Process) -> bool:
         process.instructions_run += 1
         print(f"P{process.pid} instruction {process.instructions_run}")
@@ -78,6 +86,10 @@ class PseudoOs:
         awakes = self.io.release(process)
         for pid in awakes:
             self.queues.unblock(pid, self.clock)
+
+        process_pages = self.context.page_requests[process.pid]
+        self.page_faults[process.pid] = \
+            self.memory.count_page_faults(process_pages, process.workset_size)
 
 if __name__ == "__main__":
     argc = len(sys.argv) - 1
