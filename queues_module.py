@@ -134,3 +134,8 @@ class QueuesManager:
             and not self.real_time_queue
             and all(not queue for queue in self.user_queues)
         )
+
+    def unblock(self, pid: int, current_tick:int) -> None:
+        process = self.pcb_table[pid]
+        process.state = ProcessState.Ready
+        self._route(process, current_tick)

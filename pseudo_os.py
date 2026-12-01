@@ -47,6 +47,7 @@ class PseudoOs:
         if process.instructions_run > 0:
             return True
         if not self.io.allocate(process):
+            process.state = ProcessState.Blocked
             return False
         self._announce(process)
         return True
@@ -74,8 +75,9 @@ class PseudoOs:
 
     def _finish(self, process: Process) -> None:
         print(f"P{process.pid} return SIGINT")
-
-        # TODO: liberar recursos de I/O (self.io.release(process))
+        awakes = self.io.release(process)
+        for pid in awakes:
+            self.queues.unblock(pid, self.clock)
 
 if __name__ == "__main__":
     argc = len(sys.argv) - 1
