@@ -18,8 +18,31 @@ class MemoryManager:
     rt_used_frames: int = 0
     user_used_frames: int = 0
 
-    def run(self):
-        print("Running memory manager")
+    #def run(self):
+    #    print("Running memory manager")
+
+    def total_frames_check(self, process: Process) -> bool:
+        """Verifica se o pedido do processo pode ser atendido algum dia.
+        Compara o conjunto de trabalho com o tamanho total da área do
+        processo, sem olhar quantos frames estão em uso, e não altera nenhum
+        contador. Um pedido que falha nunca será atendido, mesmo com a
+        área vazia.
+        Args:
+            process: Processo que está chegando.
+        Returns:
+            True se o conjunto de trabalho tem pelo menos 1 frame e cabe na
+            área do processo. False se é zero ou maior que a área.
+        """
+        if process.workset_size == 0:
+            return False
+
+        if process.priority == 0 and process.workset_size > RT_TOTAL_FRAMES:
+            return False
+
+        if process.priority > 0 and process.workset_size > USER_TOTAL_FRAMES:
+            return False
+
+        return True
 
     def allocate(self, process: Process) -> bool:
         """Reserva os frames do conjunto de trabalho na área do processo.
