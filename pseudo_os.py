@@ -10,16 +10,35 @@ from resources_module import IoManager
 
 class PseudoOs:
     def __init__(self, processes: str, operations: str, strings: str):
+        """Lê a entrada e cria os gerenciadores do pseudo-SO.
+        O gerenciador de memória é criado antes das filas porque estas recebem
+        dele as duas perguntas usadas na admissão.
+        Args:
+            processes: Caminho do arquivo com os dados dos processos.
+            operations: Caminho do arquivo com as operações de arquivo.
+            strings: Caminho do arquivo com as strings de referência de páginas.
+        Atributos:
+            page_faults: Faltas de página de cada pid, preenchido ao terminar.
+            clock: Tick lógico atual, que avança uma unidade por iteração.
+        """
         self.context = read_input(processes, operations, strings)
-        self.queues = QueuesManager(self.context)
+        self.memory = MemoryManager()
+        self.queues = QueuesManager(self.context, self.memory.allocate, self.memory.total_frames_check)
         self.files = FilesManager()
         self.io = IoManager()
-        self.memory = MemoryManager()
         
         self.page_faults: dict[int, int] = {}
         self.clock = 0
 
     def run(self) -> None:
+        """Executa a simulação até que todos os processos tenham terminado.
+        A cada tick as filas admitem processos e envelhecem os que esperam. Se
+        não há processo em execução, o despachante escolhe o próximo que
+        consiga seus recursos de E/S. Em seguida roda uma instrução do processo
+        corrente. Ao terminar ele é encerrado, e um de usuário que esgota o
+        quantum é rebaixado e devolvido às filas, enquanto o de tempo real
+        continua até acabar. No fim imprime o resumo de faltas de página.
+        """
         current_process: Process | None = None
 
         while current_process is not None or not self.queues.is_finished():
@@ -47,6 +66,17 @@ class PseudoOs:
         self._page_fault_announce(self.page_faults)
 
     def _can_dispatch(self, process: Process) -> bool:
+        """Decide se o candidato pode ocupar a CPU agora.
+        Um processo que já executou alguma instrução já tem seus recursos e
+        segue direto. No primeiro despacho, os recursos de E/S são pedidos de
+        uma vez: se algum faltar, o processo fica bloqueado e sai das filas de
+        pronto até ser acordado. Se conseguir, a mensagem do despachante é
+        exibida.
+        Args:
+            process: Processo retirado das filas de pronto.
+        Returns:
+            True se pode executar, False se ficou bloqueado.
+        """
         if process.instructions_run > 0:
             return True
         if not self.io.allocate(process):
@@ -56,6 +86,12 @@ class PseudoOs:
         return True
 
     def _announce(self, process: Process) -> None:
+        """Exibe a mensagem do despachante quando o processo começa.
+        Mostra pid, frames, prioridade, tempo e pedidos de E/S, e marca o
+        processo como pronto.
+        Args:
+            process: Processo que está sendo despachado pela primeira vez.
+        """
         print("dispatcher => ")
         print(f"    PID: {process.pid}")
         print(f"    frames: {process.workset_size}")
@@ -70,11 +106,22 @@ class PseudoOs:
         process.state = ProcessState.Ready
 
     def _page_fault_announce(self, page_faults: dict[int, int]) -> None:
+        """Exibe o resumo de faltas de página, em ordem de pid.
+        Args:
+            page_faults: Faltas de página por pid. Processos recusados na
+                admissão não aparecem.
+        """
         print("Número de Faltas de Páginas por processo:")
         for process, faults in sorted(page_faults.items()):
             print(f"P{process} = {faults} faltas de páginas")
 
     def _run_instruction(self, process: Process) -> bool:
+        """Executa uma instrução (um quantum) do processo.
+        Args:
+            process: Processo que está na CPU.
+        Returns:
+            True se o tempo restante chegou a zero, False caso contrário.
+        """
         process.instructions_run += 1
         print(f"P{process.pid} instruction {process.instructions_run}")
 
@@ -82,10 +129,20 @@ class PseudoOs:
         return process.remaining_time == 0
 
     def _finish(self, process: Process) -> None:
+        """Encerra um processo, devolve o que ele usava e registra as faltas de página.
+        Libera os recursos de E/S e devolve às filas de pronto os processos
+        que passaram a conseguir os seus. Libera também os frames de memória,
+        que serão usados na próxima admissão. Por fim calcula as faltas de
+        página com a string de referência do processo.
+        Args:
+            process: Processo que terminou a execução.
+        """
         print(f"P{process.pid} return SIGINT")
         awakes = self.io.release(process)
         for pid in awakes:
             self.queues.unblock(pid, self.clock)
+
+        self.memory.release(process)
 
         process_pages = self.context.page_requests[process.pid]
         self.page_faults[process.pid] = \
