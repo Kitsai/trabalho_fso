@@ -26,7 +26,7 @@ class PseudoOs:
         self.queues = QueuesManager(
             self.context, self.memory.allocate, self.memory.total_frames_check
         )
-        self.files = FilesManager()
+        self.files = FilesManager(self.context.files_ctx)
         self.io = IoManager()
 
         self.page_faults: dict[int, int] = {}
