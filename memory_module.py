@@ -79,3 +79,39 @@ class MemoryManager:
             if self.user_used_frames < process.workset_size:
                 raise ValueError("Tenta liberar mais do que está em uso.")
             self.user_used_frames -= process.workset_size
+
+    def count_page_faults(self, process: Process, references: list[int]) -> int:
+        """Conta as faltas de página da string de referência do processo.
+        A substituição é local e LRU: o processo só usa os frames do próprio
+        conjunto de trabalho, e a vítima é a página referenciada há mais tempo.
+        A primeira página da string já começa residente. Essa pré-carga não
+        conta como falta, e a primeira referência a ela é um acerto.
+        Args:
+            process: Processo que terminou e cuja string será avaliada.
+            references: Páginas acessadas, na ordem do arquivo de entrada.
+        Returns:
+            Quantidade de faltas de página. Zero se a string é vazia.
+        Raises:
+            ValueError: Se a string não é vazia e o conjunto de trabalho não
+                tem frame para a página pré-carregada.
+        """
+        if not references:
+            return 0
+        if process.workset_size < 1:
+            raise ValueError(
+                "Conjunto de trabalho sem frames não comporta "
+                "a página pré-carregada."
+            )
+
+        resident: list[int] = [references[0]]
+        faults = 0
+        for page in references:
+            if page in resident:
+                resident.remove(page)
+                resident.append(page)
+                continue
+            faults += 1
+            if len(resident) == process.workset_size:
+                resident.pop(0)
+            resident.append(page)
+        return faults

@@ -29,6 +29,7 @@ class PseudoOs:
         self.files = FilesManager()
         self.io = IoManager()
 
+        self.page_faults: dict[int, int] = {}
         self.clock = 0
 
     def run(self) -> None:
@@ -68,7 +69,7 @@ class PseudoOs:
             self.clock += 1
 
         # TODO: calcular e imprimir operacoes de arquivo
-        # TODO: calcular e imporimir operacoes de pagina
+        self._print_page_faults()
 
     def _can_dispatch(self, process: Process) -> bool:
         """Decide se o candidato pode ocupar a CPU agora.
@@ -138,6 +139,39 @@ class PseudoOs:
             self.queues.unblock(pid, self.clock)
 
         self.memory.release(process)
+        self.page_faults[process.pid] = self.memory.count_page_faults(
+            process, self._page_references(process)
+        )
+
+    def _page_references(self, process: Process) -> list[int]:
+        """Devolve a string de referência associada ao pid do processo.
+        As linhas do arquivo de páginas seguem a ordem em que os pids foram
+        atribuídos, que é a ordem das linhas do arquivo de processos.
+        Args:
+            process: Processo que terminou a execução.
+        Returns:
+            Lista de páginas da string daquele pid.
+        Raises:
+            ValueError: Se o arquivo de páginas não tem linha para esse pid.
+        """
+        requests = self.context.page_requests
+        if process.pid >= len(requests):
+            raise ValueError(
+                f"Não há string de referência para o processo P{process.pid}."
+            )
+        return requests[process.pid]
+
+    def _print_page_faults(self) -> None:
+        """Imprime o resumo de paginação depois da simulação dos processos.
+        O texto segue o exemplo do enunciado e fica separado do log do
+        despachante. Os processos aparecem em ordem de pid, e só entram os
+        que chegaram a executar.
+        """
+        print()
+        print("Número de Faltas de Páginas por processo:")
+        for pid in sorted(self.page_faults):
+            faults = self.page_faults[pid]
+            print(f"P{pid} = {faults} faltas de páginas")
 
 
 if __name__ == "__main__":
