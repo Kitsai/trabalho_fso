@@ -50,3 +50,6 @@ class Process:
 
         self.waiting_since = data.start_time
         self.remaining_time = data.process_time
+
+    def is_real_time(self) -> bool:
+        return self.priority == 0
