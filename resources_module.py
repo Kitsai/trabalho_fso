@@ -121,7 +121,7 @@ class IoManager:
         Returns:
             True se o processo pode executar, False se ficou bloqueado.
         """
-        if process.priority == 0:
+        if process.is_real_time():
             return True
 
         if process.pid in self._held_resources:

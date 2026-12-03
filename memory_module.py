@@ -15,10 +15,11 @@ class MemoryManager:
         rt_used_frames: Frames reservados na área de tempo real.
         user_used_frames: Frames reservados na área de usuário.
     """
+
     rt_used_frames: int = 0
     user_used_frames: int = 0
 
-    #def run(self):
+    # def run(self):
     #    print("Running memory manager")
 
     def total_frames_check(self, process: Process) -> bool:
@@ -33,16 +34,8 @@ class MemoryManager:
             True se o conjunto de trabalho tem pelo menos 1 frame e cabe na
             área do processo. False se é zero ou maior que a área.
         """
-        if process.workset_size == 0:
-            return False
-
-        if process.priority == 0 and process.workset_size > RT_TOTAL_FRAMES:
-            return False
-
-        if process.priority > 0 and process.workset_size > USER_TOTAL_FRAMES:
-            return False
-
-        return True
+        limit = RT_TOTAL_FRAMES if process.is_real_time() else USER_TOTAL_FRAMES
+        return 0 < process.workset_size <= limit
 
     def allocate(self, process: Process) -> bool:
         """Reserva os frames do conjunto de trabalho na área do processo.
@@ -55,13 +48,13 @@ class MemoryManager:
             True se os frames foram reservados, False se faltou espaço.
         """
         if (
-            process.priority == 0
+            process.is_real_time()
             and self.rt_used_frames + process.workset_size <= RT_TOTAL_FRAMES
         ):
             self.rt_used_frames += process.workset_size
             return True
         elif (
-            process.priority > 0
+            not process.is_real_time()
             and self.user_used_frames + process.workset_size <= USER_TOTAL_FRAMES
         ):
             self.user_used_frames += process.workset_size
@@ -86,30 +79,3 @@ class MemoryManager:
             if self.user_used_frames < process.workset_size:
                 raise ValueError("Tenta liberar mais do que está em uso.")
             self.user_used_frames -= process.workset_size
-
-    def count_page_faults(self, page_list: list[int], workset_size: int) -> int:
-        """Conta as faltas de página de um processo com substituição LRU local.
-        Os frames são só do processo: a lista de páginas carregadas é criada
-        a cada chamada e guarda as páginas da menos para a mais recentemente
-        usada. Sem espaço, sai a primeira da lista. A primeira página é
-        pré-carregada, então a primeira referência não conta como falta.
-        Args:
-            page_list: String de referência de páginas do processo, na ordem.
-            workset_size: Quantidade de frames do processo, no mínimo 1.
-        Returns:
-            Número de faltas de página.
-        """
-        loaded_pages = []
-        faults = 0
-
-        for pos, page in enumerate(page_list):
-            if page in loaded_pages:
-                loaded_pages.remove(page)
-            else:
-                if pos > 0:
-                    faults += 1
-                if len(loaded_pages) == workset_size:
-                    loaded_pages.pop(0)
-            loaded_pages.append(page)
-        
-        return faults

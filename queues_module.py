@@ -9,7 +9,7 @@ from process_module import Process, ProcessState
 class QueuesManager:
     QUANTUM = 1  # quantum de um ms ou uma unidade de tempo logico
 
-    AGING_THRESHOLD = 20
+    AGING_THRESHOLD = 10
 
     def __init__(
         self,
@@ -43,7 +43,7 @@ class QueuesManager:
 
         self.pcb_table: dict[int, Process] = {}
 
-        self.initializing_queue: deque[Process] = deque()
+        self.creation_queue: deque[Process] = deque()
 
         self.load_processes(ctx)
 
@@ -66,8 +66,7 @@ class QueuesManager:
         """
         Process.reset_ids()
         processes = [Process(data) for data in ctx.processes]
-        self.initializing_queue.extend(sorted(processes, key=lambda p: p.start_time))
-
+        self.creation_queue.extend(sorted(processes, key=lambda p: p.start_time))
 
     def tick(self, current_tick: int):
         """Interface padrão dos elementos que dependem do tempo lógico
@@ -81,25 +80,22 @@ class QueuesManager:
         Args:
             current_tick: tick atual da simulação
         """
-        self._update_initialization(current_tick)
+        self._update_creation(current_tick)
         self._update_arrived(current_tick, self.arrived_rt_queue)
         self._update_arrived(current_tick, self.arrived_user_queue)
         self._age_waiting_processes(current_tick)
 
-    def _update_initialization(self, current_tick: int):
+    def _update_creation(self, current_tick: int):
         """Move para a fila de espera por memória os processos que chegaram agora.
         O processo entra na tabela central e vai para a fila da área dele:
         tempo real se a prioridade for 0, usuário nos demais casos.
         Args:
             current_tick: tick atual da simulação
         """
-        while (
-            self.initializing_queue
-            and self.initializing_queue[0].start_time == current_tick
-        ):
-            p = self.initializing_queue.popleft();
+        while self.creation_queue and self.creation_queue[0].start_time == current_tick:
+            p = self.creation_queue.popleft()
             self.pcb_table[p.pid] = p
-            if(p.priority == 0):
+            if p.is_real_time():
                 self.arrived_rt_queue.append(p.pid)
             else:
                 self.arrived_user_queue.append(p.pid)
@@ -127,9 +123,10 @@ class QueuesManager:
                 else:
                     break
             else:
-                #TODO: decidir o que fazer com processos que pedem mais frames do que existem
                 p = self.pcb_table[queue.popleft()]
-                print(f"Processo P{p.pid} pede mais espaço de memória do que o permitido ou tenta alocar 0 frames.")
+                print(
+                    f"Processo inválido: P{p.pid} pede mais espaço de memória do que o permitido ou tenta alocar 0 frames."
+                )
                 p.state = ProcessState.Finished
 
     def _age_waiting_processes(self, current_tick: int) -> None:
@@ -158,7 +155,7 @@ class QueuesManager:
         """
         process.waiting_since = current_tick
 
-        if process.priority == 0:
+        if process.is_real_time():
             self.real_time_queue.append(process.pid)
         else:
             self.user_queues[process.priority - 1].append(process.pid)
@@ -196,7 +193,7 @@ class QueuesManager:
             estão todas vazias.
         """
         return (
-            not self.initializing_queue
+            not self.creation_queue
             and not self.arrived_rt_queue
             and not self.arrived_user_queue
             and not self.real_time_queue
@@ -212,3 +209,4 @@ class QueuesManager:
         process = self.pcb_table[pid]
         process.state = ProcessState.Ready
         self._route(process, current_tick)
+

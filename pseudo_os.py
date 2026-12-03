@@ -23,11 +23,12 @@ class PseudoOs:
         """
         self.context = read_input(processes, operations, strings)
         self.memory = MemoryManager()
-        self.queues = QueuesManager(self.context, self.memory.allocate, self.memory.total_frames_check)
+        self.queues = QueuesManager(
+            self.context, self.memory.allocate, self.memory.total_frames_check
+        )
         self.files = FilesManager()
         self.io = IoManager()
-        
-        self.page_faults: dict[int, int] = {}
+
         self.clock = 0
 
     def run(self) -> None:
@@ -39,6 +40,9 @@ class PseudoOs:
         quantum é rebaixado e devolvido às filas, enquanto o de tempo real
         continua até acabar. No fim imprime o resumo de faltas de página.
         """
+
+        ## simulação escalonamento + gerenciamento de recursos + limite de memoria.
+
         current_process: Process | None = None
 
         while current_process is not None or not self.queues.is_finished():
@@ -57,13 +61,14 @@ class PseudoOs:
                 if finished:
                     self._finish(current_process)
                     current_process = None
-                elif current_process.priority != 0:
+                elif not current_process.is_real_time():
                     self.queues.requeue(current_process, self.clock)
                     current_process = None
 
             self.clock += 1
-        
-        self._page_fault_announce(self.page_faults)
+
+        # TODO: calcular e imprimir operacoes de arquivo
+        # TODO: calcular e imporimir operacoes de pagina
 
     def _can_dispatch(self, process: Process) -> bool:
         """Decide se o candidato pode ocupar a CPU agora.
@@ -105,16 +110,6 @@ class PseudoOs:
         print(f"P{process.pid} STARTED")
         process.state = ProcessState.Ready
 
-    def _page_fault_announce(self, page_faults: dict[int, int]) -> None:
-        """Exibe o resumo de faltas de página, em ordem de pid.
-        Args:
-            page_faults: Faltas de página por pid. Processos recusados na
-                admissão não aparecem.
-        """
-        print("Número de Faltas de Páginas por processo:")
-        for process, faults in sorted(page_faults.items()):
-            print(f"P{process} = {faults} faltas de páginas")
-
     def _run_instruction(self, process: Process) -> bool:
         """Executa uma instrução (um quantum) do processo.
         Args:
@@ -144,9 +139,6 @@ class PseudoOs:
 
         self.memory.release(process)
 
-        process_pages = self.context.page_requests[process.pid]
-        self.page_faults[process.pid] = \
-            self.memory.count_page_faults(process_pages, process.workset_size)
 
 if __name__ == "__main__":
     argc = len(sys.argv) - 1
@@ -165,3 +157,4 @@ if __name__ == "__main__":
     os = PseudoOs(processes, operations, strings)
 
     os.run()
+
