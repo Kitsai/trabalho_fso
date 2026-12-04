@@ -1,7 +1,7 @@
 import sys
 
 from files_module import FilesManager
-from input import read_input
+from input import FileOperationData, read_input
 from memory_module import MemoryManager
 from process_module import Process, ProcessState
 from queues_module import QueuesManager
@@ -31,6 +31,8 @@ class PseudoOs:
 
         self.page_faults: dict[int, int] = {}
         self.clock = 0
+        self.file_operation_index = 0
+        self.file_results: list[str] = []
 
     def run(self) -> None:
         """Executa a simulação até que todos os processos tenham terminado.
@@ -56,6 +58,8 @@ class PseudoOs:
                 if self._can_dispatch(candidate):
                     current_process = candidate
 
+            self._run_file_operations()
+
             if current_process is not None:
                 finished = self._run_instruction(current_process)
 
@@ -68,8 +72,71 @@ class PseudoOs:
 
             self.clock += 1
 
-        # TODO: calcular e imprimir operacoes de arquivo
+        self._run_file_operations(final=True)
+        self._print_file_results()
         self._print_page_faults()
+
+    def _run_file_operations(self, final: bool = False) -> None:
+        """Executa operações em ordem, aguardando a chegada do processo indicado."""
+        operations = self.context.files_ctx.operations
+        process_count = len(self.context.processes)
+        while self.file_operation_index < len(operations):
+            operation = operations[self.file_operation_index]
+            pid = operation.process_id
+            if pid < 0 or pid >= process_count:
+                message = f"O processo {pid} não existe."
+                success = False
+            else:
+                process = self.queues.get_process(pid)
+                if process is None and not final:
+                    break
+                if process is None or process.state == ProcessState.Finished:
+                    success = False
+                    message = f"O processo {pid} não está ativo."
+                elif process.state in (ProcessState.New, ProcessState.Blocked):
+                    if not final:
+                        break
+                    success = False
+                    message = f"O processo {pid} não está disponível."
+                else:
+                    success, message = self._execute_file_operation(process, operation)
+
+            self.file_operation_index += 1
+            status = "Sucesso" if success else "Falha"
+            self.file_results.append(
+                f"Operação {self.file_operation_index} => {status}\n{message}"
+            )
+
+    def _execute_file_operation(self, process: Process, operation: FileOperationData) -> tuple[bool, str]:
+        """Cria ou remove um arquivo, respeitando a propriedade e a prioridade."""
+        name = operation.file_name
+        pid = process.pid
+        if operation.op_code == 0:
+            if self.files.find(name) is not None:
+                return False, f"O arquivo {name} já existe."
+            blocks = operation.create_blocks
+            if blocks is None or blocks < 1:
+                return False, f"Tamanho inválido para o arquivo {name}."
+            start = self.files.allocate(name, blocks, pid)
+            if start is None:
+                return False, f"O processo {pid} não pode criar o arquivo {name} (falta de espaço contíguo)."
+            indices = ", ".join(str(index) for index in range(start, start + blocks))
+            return True, f"O processo {pid} criou o arquivo {name} (blocos {indices})."
+
+        if self.files.find(name) is None:
+            return False, f"O processo {pid} não pode deletar o arquivo {name} porque ele não existe."
+        if not process.is_real_time() and self.files.owner(name) != pid:
+            return False, f"O processo {pid} não tem permissão para deletar o arquivo {name}."
+        self.files.delete(name)
+        return True, f"O processo {pid} deletou o arquivo {name}."
+
+    def _print_file_results(self) -> None:
+        """Exibe os resultados registrados e o mapa final do disco."""
+        print("\nSistema de arquivos =>")
+        for result in self.file_results:
+            print(result)
+        print("Mapa de ocupação do disco:")
+        print(self.files.map())
 
     def _can_dispatch(self, process: Process) -> bool:
         """Decide se o candidato pode ocupar a CPU agora.
@@ -134,6 +201,7 @@ class PseudoOs:
             process: Processo que terminou a execução.
         """
         print(f"P{process.pid} return SIGINT")
+        process.state = ProcessState.Finished
         awakes = self.io.release(process)
         for pid in awakes:
             self.queues.unblock(pid, self.clock)
