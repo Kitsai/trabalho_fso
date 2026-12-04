@@ -16,6 +16,8 @@ class FilesManager:
         Atributos:
             total_blocks: Quantidade de blocos do disco.
         """
+        if ctx.total_blocks < 0:
+            raise ValueError("A quantidade de blocos do disco não pode ser negativa.")
         self.total_blocks = ctx.total_blocks
         self._blocks: list[str | None] = [None] * ctx.total_blocks
         self._owners: dict[str, int] = {}
@@ -27,11 +29,17 @@ class FilesManager:
         Args:
             file: Nome, primeiro bloco e quantidade de blocos.
         Raises:
-            ValueError: Se o trecho cai fora do disco.
+            ValueError: Se o segmento é inválido, repete um nome ou se sobrepõe.
         """
+        if file.block_count < 1:
+            raise ValueError(f"Arquivo {file.file_name} deve ocupar pelo menos um bloco.")
         end = file.first_block + file.block_count
         if file.first_block < 0 or end > self.total_blocks:
             raise ValueError(f"Arquivo {file.file_name} não cabe no disco.")
+        if self.find(file.file_name) is not None:
+            raise ValueError(f"Arquivo inicial {file.file_name} aparece mais de uma vez.")
+        if any(self._blocks[index] is not None for index in range(file.first_block, end)):
+            raise ValueError(f"Arquivo {file.file_name} sobrepõe outro arquivo no disco.")
         for index in range(file.first_block, end):
             self._blocks[index] = file.file_name
 
