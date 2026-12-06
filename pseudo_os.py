@@ -159,7 +159,7 @@ class PseudoOs:
         """
         if process.instructions_run > 0:
             return True
-        if not self.io.allocate(process):
+        if not self.io.allocate(process, self.clock):
             process.state = ProcessState.Blocked
             return False
         self._announce(process)
@@ -182,7 +182,7 @@ class PseudoOs:
         print(f"    modems: {int(process.modem_req)}")
         print(f"    drives: {int(process.sata_req)}")
         print(f"process {process.pid} =>")
-        print(f"P{process.pid} STARTED")
+        print(f"[t={self.clock}] P{process.pid} STARTED")
         process.state = ProcessState.Ready
 
     def _run_instruction(self, process: Process) -> bool:
@@ -193,7 +193,7 @@ class PseudoOs:
             True se o tempo restante chegou a zero, False caso contrário.
         """
         process.instructions_run += 1
-        print(f"P{process.pid} instruction {process.instructions_run}")
+        print(f"[t={self.clock}] P{process.pid} instruction {process.instructions_run} priority {process.priority}")
 
         process.remaining_time -= 1
         return process.remaining_time == 0
@@ -207,7 +207,7 @@ class PseudoOs:
         Args:
             process: Processo que terminou a execução.
         """
-        print(f"P{process.pid} return SIGINT")
+        print(f"[t={self.clock}] P{process.pid} return SIGINT")
         process.state = ProcessState.Finished
         awakes = self.io.release(process)
         for pid in awakes:
@@ -266,4 +266,3 @@ if __name__ == "__main__":
     os = PseudoOs(processes, operations, strings)
 
     os.run()
-

@@ -106,7 +106,7 @@ class IoManager:
             for resource in resource_list
         }
 
-    def allocate(self, process: Process) -> bool:
+    def allocate(self, process: Process, current_tick: int) -> bool:
         """Tenta alocar, de uma só vez, todos os recursos que o processo pede.
 
         Processos de tempo real, processos sem pedidos e processos que já têm
@@ -140,6 +140,7 @@ class IoManager:
 
         self._pending_requests[process.pid] = requested
         self._sync.down(process.pid)
+        print(f"[t={current_tick}] P{process.pid} blocked waiting io resources")
         return False
 
     def release(self, process: Process) -> list[int]:

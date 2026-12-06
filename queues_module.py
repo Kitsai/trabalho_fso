@@ -146,6 +146,7 @@ class QueuesManager:
                 p = self.pcb_table[pid]
                 p.priority -= 1
                 self._route(p, current_tick)
+                print(f"[t={current_tick}] P{pid} aged: priority {p.priority}")
 
     def _route(self, process: Process, current_tick: int) -> None:
         """Roteia o processo para a fila final correta
@@ -209,4 +210,3 @@ class QueuesManager:
         process = self.pcb_table[pid]
         process.state = ProcessState.Ready
         self._route(process, current_tick)
-
