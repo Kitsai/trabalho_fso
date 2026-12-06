@@ -58,7 +58,7 @@ class PseudoOs:
                 if self._can_dispatch(candidate):
                     current_process = candidate
 
-            self._run_file_operations()
+            self._run_file_operations(current_process)
 
             if current_process is not None:
                 finished = self._run_instruction(current_process)
@@ -76,8 +76,13 @@ class PseudoOs:
         self._print_file_results()
         self._print_page_faults()
 
-    def _run_file_operations(self, final: bool = False) -> None:
-        """Executa operações em ordem, aguardando a chegada do processo indicado."""
+    def _run_file_operations(
+        self, current_process: Process | None = None, final: bool = False
+    ) -> None:
+        """Processa até uma operação por tick, respeitando a ordem da entrada.
+
+        No encerramento, registra como falhas todas as operações pendentes.
+        """
         operations = self.context.files_ctx.operations
         process_count = len(self.context.processes)
         while self.file_operation_index < len(operations):
@@ -93,11 +98,11 @@ class PseudoOs:
                 if process is None or process.state == ProcessState.Finished:
                     success = False
                     message = f"O processo {pid} não está ativo."
-                elif process.state in (ProcessState.New, ProcessState.Blocked):
-                    if not final:
-                        break
+                elif final:
                     success = False
                     message = f"O processo {pid} não está disponível."
+                elif current_process is not process:
+                    break
                 else:
                     success, message = self._execute_file_operation(process, operation)
 
@@ -106,6 +111,8 @@ class PseudoOs:
             self.file_results.append(
                 f"Operação {self.file_operation_index} => {status}\n{message}"
             )
+            if not final:
+                break
 
     def _execute_file_operation(self, process: Process, operation: FileOperationData) -> tuple[bool, str]:
         """Cria ou remove um arquivo, respeitando a propriedade e a prioridade."""
