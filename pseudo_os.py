@@ -1,4 +1,5 @@
 import sys
+from collections import deque
 
 from files_module import FilesManager
 from input import FileOperationData, read_input
@@ -31,7 +32,11 @@ class PseudoOs:
 
         self.page_faults: dict[int, int] = {}
         self.clock = 0
-        self.file_operation_index = 0
+        self.file_operations: dict[int, deque[tuple[int, FileOperationData]]] = {}
+        for number, operation in enumerate(self.context.files_ctx.operations, 1):
+            self.file_operations.setdefault(operation.process_id, deque()).append(
+                (number, operation)
+            )
         self.file_results: list[str] = []
 
     def run(self) -> None:
@@ -58,9 +63,8 @@ class PseudoOs:
                 if self._can_dispatch(candidate):
                     current_process = candidate
 
-            self._run_file_operations(current_process)
-
             if current_process is not None:
+                self._run_file_operation(current_process)
                 finished = self._run_instruction(current_process)
 
                 if finished:
@@ -72,47 +76,38 @@ class PseudoOs:
 
             self.clock += 1
 
-        self._run_file_operations(final=True)
+        self._fail_pending_file_operations()
         self._print_file_results()
         self._print_page_faults()
 
-    def _run_file_operations(
-        self, current_process: Process | None = None, final: bool = False
-    ) -> None:
-        """Processa até uma operação por tick, respeitando a ordem da entrada.
+    def _run_file_operation(self, process: Process) -> None:
+        """Executa a próxima operação do processo no seu tick de CPU."""
+        pending = self.file_operations.get(process.pid)
+        if pending:
+            number, operation = pending.popleft()
+            success, message = self._execute_file_operation(process, operation)
+            self._record_file_result(number, success, message)
 
-        No encerramento, registra como falhas todas as operações pendentes.
-        """
-        operations = self.context.files_ctx.operations
-        process_count = len(self.context.processes)
-        while self.file_operation_index < len(operations):
-            operation = operations[self.file_operation_index]
-            pid = operation.process_id
-            if pid < 0 or pid >= process_count:
+    def _fail_pending_file_operations(self) -> None:
+        """Registra as operações que não tiveram oportunidade de executar."""
+        pending = sorted(
+            (number, pid) for pid, operations in self.file_operations.items()
+            for number, _ in operations
+        )
+        for number, pid in pending:
+            if pid < 0 or pid >= len(self.context.processes):
                 message = f"O processo {pid} não existe."
-                success = False
             else:
                 process = self.queues.get_process(pid)
-                if process is None and not final:
-                    break
-                if process is None or process.state == ProcessState.Finished:
-                    success = False
-                    message = f"O processo {pid} não está ativo."
-                elif final:
-                    success = False
-                    message = f"O processo {pid} não está disponível."
-                elif current_process is not process:
-                    break
+                if process is not None and process.instructions_run >= process.process_time:
+                    message = f"O processo {pid} terminou antes de executar esta operação."
                 else:
-                    success, message = self._execute_file_operation(process, operation)
+                    message = f"O processo {pid} não completou sua execução."
+            self._record_file_result(number, False, message)
 
-            self.file_operation_index += 1
-            status = "Sucesso" if success else "Falha"
-            self.file_results.append(
-                f"Operação {self.file_operation_index} => {status}\n{message}"
-            )
-            if not final:
-                break
+    def _record_file_result(self, number: int, success: bool, message: str) -> None:
+        status = "Sucesso" if success else "Falha"
+        self.file_results.append(f"Operação {number} => {status}\n{message}")
 
     def _execute_file_operation(self, process: Process, operation: FileOperationData) -> tuple[bool, str]:
         """Cria ou remove um arquivo, respeitando a propriedade e a prioridade."""
