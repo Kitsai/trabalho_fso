@@ -53,3 +53,6 @@ class Process:
 
     def is_real_time(self) -> bool:
         return self.priority == 0
+
+    def successful(self) -> bool:
+        return self.state == ProcessState.Finished and self.instructions_run > 0

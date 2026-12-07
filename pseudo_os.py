@@ -1,5 +1,4 @@
 import sys
-from collections import deque
 
 from files_module import FilesManager
 from input import FileOperationData, read_input
@@ -32,12 +31,8 @@ class PseudoOs:
 
         self.page_faults: dict[int, int] = {}
         self.clock = 0
-        self.file_operations: dict[int, deque[tuple[int, FileOperationData]]] = {}
-        for number, operation in enumerate(self.context.files_ctx.operations, 1):
-            self.file_operations.setdefault(operation.process_id, deque()).append(
-                (number, operation)
-            )
         self.file_results: list[str] = []
+        self.file_ops_run: dict[int, int] = {}
 
     def run(self) -> None:
         """Executa a simulação até que todos os processos tenham terminado.
@@ -64,7 +59,6 @@ class PseudoOs:
                     current_process = candidate
 
             if current_process is not None:
-                self._run_file_operation(current_process)
                 finished = self._run_instruction(current_process)
 
                 if finished:
@@ -76,40 +70,37 @@ class PseudoOs:
 
             self.clock += 1
 
-        self._fail_pending_file_operations()
+        self._run_file_operations()
         self._print_file_results()
         self._print_page_faults()
 
-    def _run_file_operation(self, process: Process) -> None:
-        """Executa a próxima operação do processo no seu tick de CPU."""
-        pending = self.file_operations.get(process.pid)
-        if pending:
-            number, operation = pending.popleft()
-            success, message = self._execute_file_operation(process, operation)
-            self._record_file_result(number, success, message)
-
-    def _fail_pending_file_operations(self) -> None:
-        """Registra as operações que não tiveram oportunidade de executar."""
-        pending = sorted(
-            (number, pid) for pid, operations in self.file_operations.items()
-            for number, _ in operations
-        )
-        for number, pid in pending:
-            if pid < 0 or pid >= len(self.context.processes):
-                message = f"O processo {pid} não existe."
+    def _run_file_operations(self):
+        operations = self.context.files_ctx.operations
+        for i, operation in enumerate(operations, 1):
+            process = self.queues.get_process(operation.process_id)
+            if process is None or not process.successful():
+                self._record_file_result(
+                    i, False, f"O processo {operation.process_id} não existe"
+                )
+            elif (
+                self.file_ops_run.setdefault(operation.process_id, 0)
+                < process.process_time
+            ):
+                (success, message) = self._execute_file_operation(process, operation)
+                self.file_ops_run[operation.process_id] += 1
+                self._record_file_result(i, success, message)
             else:
-                process = self.queues.get_process(pid)
-                if process is not None and process.instructions_run >= process.process_time:
-                    message = f"O processo {pid} terminou antes de executar esta operação."
-                else:
-                    message = f"O processo {pid} não completou sua execução."
-            self._record_file_result(number, False, message)
+                self._record_file_result(
+                    i, False, f"o processo {operation.process_id} já terminou"
+                )
 
-    def _record_file_result(self, number: int, success: bool, message: str) -> None:
+    def _record_file_result(self, number: int, success: bool, message: str):
         status = "Sucesso" if success else "Falha"
         self.file_results.append(f"Operação {number} => {status}\n{message}")
 
-    def _execute_file_operation(self, process: Process, operation: FileOperationData) -> tuple[bool, str]:
+    def _execute_file_operation(
+        self, process: Process, operation: FileOperationData
+    ) -> tuple[bool, str]:
         """Cria ou remove um arquivo, respeitando a propriedade e a prioridade."""
         name = operation.file_name
         pid = process.pid
@@ -121,14 +112,23 @@ class PseudoOs:
                 return False, f"Tamanho inválido para o arquivo {name}."
             start = self.files.allocate(name, blocks, pid)
             if start is None:
-                return False, f"O processo {pid} não pode criar o arquivo {name} (falta de espaço contíguo)."
+                return (
+                    False,
+                    f"O processo {pid} não pode criar o arquivo {name} (falta de espaço contíguo).",
+                )
             indices = ", ".join(str(index) for index in range(start, start + blocks))
             return True, f"O processo {pid} criou o arquivo {name} (blocos {indices})."
 
         if self.files.find(name) is None:
-            return False, f"O processo {pid} não pode deletar o arquivo {name} porque ele não existe."
+            return (
+                False,
+                f"O processo {pid} não pode deletar o arquivo {name} porque ele não existe.",
+            )
         if not process.is_real_time() and self.files.owner(name) != pid:
-            return False, f"O processo {pid} não tem permissão para deletar o arquivo {name}."
+            return (
+                False,
+                f"O processo {pid} não tem permissão para deletar o arquivo {name}.",
+            )
         self.files.delete(name)
         return True, f"O processo {pid} deletou o arquivo {name}."
 
@@ -188,7 +188,9 @@ class PseudoOs:
             True se o tempo restante chegou a zero, False caso contrário.
         """
         process.instructions_run += 1
-        print(f"[t={self.clock}] P{process.pid} instruction {process.instructions_run} priority {process.priority}")
+        print(
+            f"[t={self.clock}] P{process.pid} instruction {process.instructions_run} priority {process.priority}"
+        )
 
         process.remaining_time -= 1
         return process.remaining_time == 0

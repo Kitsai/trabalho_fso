@@ -24,7 +24,7 @@ Esclarecimentos sobre pontos ambíguos da especificação (`Implementacao_FSO.pd
 - Threads não são obrigatórias — simulação sequencial é aceita.
 - O quantum de 1ms pode ser tempo lógico/discreto (1 tick = 1 quantum), não precisa ser tempo real.
 - As 3 saídas (processos, operações de arquivo, paginação) são separadas, não intercaladas.
-- Uma operação de arquivo não pode executar se o processo associado já tiver terminado — precisa de sincronização entre os módulos.
+- Uma operação de arquivo não pode executar se o processo associado já tiver terminado. Executamos as operações depois da simulação de processos, na ordem do arquivo, e checamos se o processo rodou e se a operação cabe no tempo de execução dele.
 - Memória é controlada na admissão: o processo precisa conseguir alocar seu `workset_size` ao entrar no sistema, e bloqueia se não houver memória livre suficiente.
 - Deleção de arquivos já alocados só pode ser feita por processos de tempo real (prioridade 0).
 
