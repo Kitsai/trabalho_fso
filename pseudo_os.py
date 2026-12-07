@@ -1,5 +1,4 @@
 import sys
-from collections import deque
 
 from files_module import FilesManager
 from input import FileOperationData, read_input
@@ -32,11 +31,6 @@ class PseudoOs:
 
         self.page_faults: dict[int, int] = {}
         self.clock = 0
-        self.file_operations: dict[int, deque[tuple[int, FileOperationData]]] = {}
-        for number, operation in enumerate(self.context.files_ctx.operations, 1):
-            self.file_operations.setdefault(operation.process_id, deque()).append(
-                (number, operation)
-            )
         self.file_results: list[str] = []
 
     def run(self) -> None:
@@ -64,7 +58,6 @@ class PseudoOs:
                     current_process = candidate
 
             if current_process is not None:
-                self._run_file_operation(current_process)
                 finished = self._run_instruction(current_process)
 
                 if finished:
@@ -76,34 +69,31 @@ class PseudoOs:
 
             self.clock += 1
 
-        self._fail_pending_file_operations()
+        self._run_file_operations()
         self._print_file_results()
         self._print_page_faults()
 
-    def _run_file_operation(self, process: Process) -> None:
-        """Executa a próxima operação do processo no seu tick de CPU."""
-        pending = self.file_operations.get(process.pid)
-        if pending:
-            number, operation = pending.popleft()
-            success, message = self._execute_file_operation(process, operation)
-            self._record_file_result(number, success, message)
+    def _run_file_operations(self) -> None:
+        """Simula as operações na ordem de entrada após executar os processos.
 
-    def _fail_pending_file_operations(self) -> None:
-        """Registra as operações que não tiveram oportunidade de executar."""
-        pending = sorted(
-            (number, pid) for pid, operations in self.file_operations.items()
-            for number, _ in operations
-        )
-        for number, pid in pending:
+        Cada tentativa conta para o limite de uma operação por instrução.
+        Processos que não completaram a execução não realizam operações.
+        """
+        counts: dict[int, int] = {}
+        for number, operation in enumerate(self.context.files_ctx.operations, 1):
+            pid = operation.process_id
+            counts[pid] = counts.get(pid, 0) + 1
             if pid < 0 or pid >= len(self.context.processes):
-                message = f"O processo {pid} não existe."
+                success, message = False, f"O processo {pid} não existe."
             else:
                 process = self.queues.get_process(pid)
-                if process is not None and process.instructions_run >= process.process_time:
-                    message = f"O processo {pid} terminou antes de executar esta operação."
+                if process is None or process.instructions_run < process.process_time:
+                    success, message = False, f"O processo {pid} não completou sua execução."
+                elif counts[pid] > process.process_time:
+                    success, message = False, f"O processo {pid} não tem tempo para executar esta operação."
                 else:
-                    message = f"O processo {pid} não completou sua execução."
-            self._record_file_result(number, False, message)
+                    success, message = self._execute_file_operation(process, operation)
+            self._record_file_result(number, success, message)
 
     def _record_file_result(self, number: int, success: bool, message: str) -> None:
         status = "Sucesso" if success else "Falha"
